@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trading Journal Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; color: #334155; }
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+
+        /* Styles cho Bảng Lịch Sử */
+        .sheet-table { width: 100%; border-collapse: collapse; font-size: 13px; background: white; }
+        .sheet-table th { 
+            position: sticky; top: 0; z-index: 10; 
+            background-color: #f8fafc; color: #64748b; 
+            font-weight: 700; text-transform: uppercase; font-size: 11px;
+            padding: 12px 8px; border-bottom: 2px solid #e2e8f0; text-align: left;
+        }
+        .sheet-table td { padding: 10px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .sheet-table tr:hover { background-color: #f8fafc; cursor: pointer; }
+
+        /* Styles Block 10 */
+        .mini-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+        .mini-box { aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold; color: white; }
+        .bg-win { background-color: #10b981; } 
+        .bg-loss { background-color: #ef4444; } 
+        .bg-be { background-color: #94a3b8; } 
+        .bg-run { background-color: #3b82f6; }
+        .bg-empty { background-color: #e2e8f0; }
+
+        /* Tab Active */
+        .tab-btn.active { color: #2563eb; border-bottom-color: #2563eb; background: #eff6ff; }
+        
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <script>
+        // 👇 THAY LINK WEB APP CỦA BẠN VÀO ĐÂY 👇
+        const API_URL = "https://script.google.com/macros/s/AKfycbxuNJdxpfQseBTN927r2tFtPFuTpItOVmoW6zatnF7vF67VgcGDPn6mzsR32NGdWj792g/exec"; 
+    </script>
+
+    <header class="bg-white border-b border-slate-200 z-50 shrink-0 shadow-sm">
+        <div class="px-4 py-3 flex justify-between items-center max-w-6xl mx-auto">
+            <h1 class="font-bold text-lg text-slate-800 tracking-tight flex items-center gap-2">
+                <i class="fa-solid fa-chart-simple text-blue-600"></i> Journal Pro
+            </h1>
+            <button onclick="reloadData()" class="w-8 h-8 rounded-full bg-slate-50 text-slate-500 hover:text-blue-600 hover:bg-blue-100 transition flex items-center justify-center">
+                <i id="icon-reload" class="fa-solid fa-rotate"></i>
+            </button>
+        </div>
+        
+        <div class="grid grid-cols-3 text-xs font-bold uppercase text-center border-t border-slate-100 bg-white">
+            <button onclick="switchTab('form')" id="tab-form" class="tab-btn active py-3 border-b-2 border-transparent transition-all">Nhập Lệnh</button>
+            <button onclick="switchTab('history')" id="tab-history" class="tab-btn py-3 border-b-2 border-transparent transition-all">Lịch Sử</button>
+            <button onclick="switchTab('stats')" id="tab-stats" class="tab-btn py-3 border-b-2 border-transparent transition-all">Thống Kê</button>
+        </div>
+    </header>
+
+    <div class="flex-1 overflow-y-auto bg-slate-100 relative">
+        <div class="max-w-6xl mx-auto h-full">
+
+            <div id="view-form" class="p-4 pb-24 fade-in">
+                <form id="tradeForm" onsubmit="submitTrade(event)" class="space-y-4 max-w-lg mx-auto">
+                     <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="text-xs font-bold text-slate-400 uppercase mb-2">Hình ảnh</div>
+                        <input type="text" name="htf" class="w-full p-2.5 bg-slate-50 border rounded text-xs outline-none focus:bg-white transition" placeholder="Link ảnh HTF">
+                        <input type="text" name="ltf" class="w-full p-2.5 bg-slate-50 border rounded text-xs outline-none focus:bg-white transition" placeholder="Link ảnh LTF">
+                        <input type="text" name="image_link" class="w-full p-2.5 bg-slate-50 border rounded text-xs outline-none focus:bg-white transition" placeholder="Link ảnh Entry">
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-2 gap-4">
+                        <div class="col-span-2">
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Mẫu hình</label>
+                            <input type="text" name="mau_hinh" list="dl-pattern" class="w-full p-3 border rounded-lg text-sm font-semibold outline-none" placeholder="Chọn mẫu...">
+                            <datalist id="dl-pattern"></datalist>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Dòng tiền</label>
+                            <input type="text" name="dong_tien" list="dl-money" class="w-full p-3 border rounded-lg text-sm outline-none" placeholder="...">
+                            <datalist id="dl-money"></datalist>
+                        </div>
+                        <div class="flex items-center">
+                            <label class="flex items-center gap-2 cursor-pointer select-none">
+                                <input type="checkbox" name="co_vol" id="co_vol" class="w-4 h-4 accent-blue-600">
+                                <span class="text-sm font-medium">Có Vol?</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-2 gap-4">
+                         <div>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Kết quả</label>
+                            <select name="ket_qua" id="sel-result" onchange="updateColor(this)" class="w-full p-3 border rounded-lg text-sm font-bold text-blue-600 outline-none bg-blue-50">
+                                <option value="Đang chạy">⏳ Đang chạy</option>
+                                <option value="Win">✅ Win</option>
+                                <option value="Loss">❌ Loss</option>
+                                <option value="BE">⚪ Hòa (BE)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">R:R</label>
+                            <input type="number" name="rr_ratio" step="0.1" class="w-full p-3 border rounded-lg text-sm font-bold outline-none" placeholder="0">
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <textarea name="ghi_chu" rows="2" class="w-full p-2 border rounded mb-2 text-sm outline-none" placeholder="Ghi chú..."></textarea>
+                        <textarea name="ket_luan" rows="2" class="w-full p-2 border rounded text-sm outline-none bg-yellow-50 focus:bg-white" placeholder="Bài học rút ra..."></textarea>
+                    </div>
+
+                    <button type="submit" id="btnSubmit" class="w-full py-3.5 bg-slate-800 text-white rounded-xl font-bold shadow-lg hover:bg-slate-700 active:scale-95 transition">LƯU NHẬT KÝ</button>
+                </form>
+            </div>
+
+            <div id="view-history" class="hidden h-full flex flex-col fade-in">
+                <div class="overflow-auto h-full bg-white shadow-sm border-t border-slate-200">
+                    <table class="sheet-table">
+                        <thead>
+                            <tr>
+                                <th class="w-24 pl-4">Thời gian</th>
+                                <th>Setup</th>
+                                <th class="w-20">Dòng tiền</th>
+                                <th class="w-12 text-center">Vol</th>
+                                <th class="w-20 text-center">Kết quả</th>
+                                <th class="w-16 text-center pr-4">RR</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body">
+                            </tbody>
+                    </table>
+                    <div id="loading-history" class="p-10 text-center text-slate-400">Đang tải dữ liệu...</div>
+                </div>
+            </div>
+
+            <div id="view-stats" class="hidden p-4 pb-24 fade-in">
+                 <div class="bg-white p-1 rounded-lg shadow-sm border mb-4 flex text-xs font-bold max-w-md mx-auto">
+                    <label class="flex-1 text-center py-2 rounded cursor-pointer transition has-[:checked]:bg-slate-800 has-[:checked]:text-white">
+                        <input type="radio" name="volFilter" value="all" checked onchange="renderBlockStats()" class="hidden"> Tất cả
+                    </label>
+                    <label class="flex-1 text-center py-2 rounded cursor-pointer transition has-[:checked]:bg-slate-800 has-[:checked]:text-white">
+                        <input type="radio" name="volFilter" value="Có" onchange="renderBlockStats()" class="hidden"> Có Vol
+                    </label>
+                    <label class="flex-1 text-center py-2 rounded cursor-pointer transition has-[:checked]:bg-slate-800 has-[:checked]:text-white">
+                        <input type="radio" name="volFilter" value="Không" onchange="renderBlockStats()" class="hidden"> Không Vol
+                    </label>
+                </div>
+                <div id="blocks-container" class="space-y-4 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-4 md:space-y-0"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="detailModal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl overflow-hidden flex flex-col shadow-2xl animate-[fadeIn_0.2s_ease-out]">
+            
+            <div class="p-4 border-b flex justify-between items-center bg-slate-50">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-lg" id="modal-title">Chi tiết lệnh</h3>
+                    <p class="text-xs text-slate-500" id="modal-subtitle">---</p>
+                </div>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 bg-slate-100 flex flex-col md:flex-row gap-4">
+                <div class="flex-1 flex flex-col gap-3">
+                    <div class="flex gap-2">
+                        <button onclick="switchImg('htf')" id="btn-img-htf" class="flex-1 py-2 text-xs font-bold bg-white border rounded shadow-sm hover:bg-slate-50">HTF</button>
+                        <button onclick="switchImg('ltf')" id="btn-img-ltf" class="flex-1 py-2 text-xs font-bold bg-white border rounded shadow-sm hover:bg-slate-50">LTF</button>
+                        <button onclick="switchImg('entry')" id="btn-img-entry" class="flex-1 py-2 text-xs font-bold bg-white border rounded shadow-sm hover:bg-slate-50">ENTRY</button>
+                    </div>
+                    <div class="flex-1 bg-black/5 rounded-lg flex items-center justify-center min-h-[300px] relative overflow-hidden group">
+                        <img id="modal-img" src="" class="max-w-full max-h-full object-contain hidden" alt="Trade Image">
+                        <div id="modal-no-img" class="text-slate-400 text-sm">Không có ảnh</div>
+                        <a id="modal-zoom-link" href="#" target="_blank" class="hidden absolute bottom-3 right-3 bg-white/90 p-2 rounded-full shadow hover:bg-blue-600 hover:text-white transition">
+                            <i class="fa-solid fa-expand"></i>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="md:w-1/3 space-y-4">
+                    <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
+                        <div class="text-[10px] font-bold text-slate-400 uppercase">Ghi chú diễn biến</div>
+                        <p id="modal-note" class="text-sm text-slate-700 mt-1 whitespace-pre-wrap">...</p>
+                    </div>
+                    <div class="bg-yellow-50 p-4 rounded-lg shadow-sm border border-yellow-100">
+                        <div class="text-[10px] font-bold text-yellow-600 uppercase">Bài học / Kết luận</div>
+                        <p id="modal-concl" class="text-sm text-slate-800 mt-1 font-medium whitespace-pre-wrap">...</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-center">
+                        <div class="bg-white p-2 rounded border">
+                            <div class="text-[10px] text-slate-400">RR</div>
+                            <div id="modal-rr" class="font-bold text-slate-700"></div>
+                        </div>
+                        <div class="bg-white p-2 rounded border">
+                            <div class="text-[10px] text-slate-400">Kết quả</div>
+                            <div id="modal-res" class="font-bold"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let globalData = [];
+        let currentDetail = {};
+
+        window.onload = () => reloadData();
+
+        function switchTab(t) {
+            ['form','history','stats'].forEach(x => {
+                document.getElementById('view-'+x).classList.add('hidden');
+                document.getElementById('tab-'+x).classList.remove('active');
+            });
+            document.getElementById('view-'+t).classList.remove('hidden');
+            document.getElementById('tab-'+t).classList.add('active');
+            if((t==='history'||t==='stats') && !globalData.length) reloadData();
+        }
+
+        function reloadData() {
+            const icon = document.getElementById('icon-reload');
+            icon.classList.add('fa-spin');
+
+            fetch(API_URL + "?mode=options").then(r=>r.json()).then(d=>{
+                if(d.patterns) document.getElementById('dl-pattern').innerHTML=d.patterns.map(x=>`<option value="${x}">`).join('');
+                if(d.money) document.getElementById('dl-money').innerHTML=d.money.map(x=>`<option value="${x}">`).join('');
+            });
+
+            fetch(API_URL + "?mode=history").then(r=>r.json()).then(d => {
+                globalData = d;
+                renderHistoryTable();
+                renderBlockStats();
+                document.getElementById('loading-history').classList.add('hidden');
+            }).catch(e=>{
+                document.getElementById('loading-history').innerHTML = "Lỗi tải dữ liệu!";
+            }).finally(()=> icon.classList.remove('fa-spin'));
+        }
+
+        // --- RENDER TABLE LỊCH SỬ ---
+        function renderHistoryTable() {
+            const tbody = document.getElementById('history-table-body');
+            if(!globalData.length) { tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-slate-400">Chưa có dữ liệu</td></tr>`; return; }
+
+            let html = '';
+            globalData.forEach((item, idx) => {
+                // Style cho Result
+                let resClass = 'bg-slate-100 text-slate-600';
+                if(item.result === 'Win') resClass = 'bg-green-100 text-green-700';
+                if(item.result === 'Loss') resClass = 'bg-red-50 text-red-600';
+                if(item.result === 'Đang chạy') resClass = 'bg-blue-50 text-blue-600';
+
+                html += `
+                <tr onclick="showDetail(${idx})" class="border-b border-slate-50 hover:bg-slate-50 transition">
+                    <td class="pl-4 font-medium text-slate-600 text-xs py-3">${item.time.split(' ')[1] || item.time} <br><span class="text-[10px] text-slate-400">${item.time.split(' ')[0]}</span></td>
+                    <td class="font-bold text-slate-700">${item.pattern}</td>
+                    <td class="text-xs text-slate-500">${item.moneyFlow}</td>
+                    <td class="text-center text-xs">${item.hasVol==='Có'?'<i class="fa-solid fa-check text-green-500"></i>':'-'}</td>
+                    <td class="text-center"><span class="px-2 py-1 rounded text-[11px] font-bold uppercase ${resClass}">${item.result}</span></td>
+                    <td class="text-center pr-4 font-bold text-slate-700 text-xs">${item.rr ? item.rr+'R' : '-'}</td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        // --- MODAL LOGIC ---
+        function showDetail(idx) {
+            currentDetail = globalData[idx];
+            document.getElementById('modal-title').innerText = currentDetail.pattern || 'Chi tiết lệnh';
+            document.getElementById('modal-subtitle').innerText = currentDetail.time;
+            document.getElementById('modal-note').innerText = currentDetail.note || "Không có ghi chú";
+            document.getElementById('modal-concl').innerText = currentDetail.conclusion || "Không có kết luận";
+            document.getElementById('modal-rr').innerText = currentDetail.rr ? currentDetail.rr + "R" : "-";
+            document.getElementById('modal-res').innerText = currentDetail.result;
+            
+            // Màu sắc kết quả trong modal
+            const resEl = document.getElementById('modal-res');
+            resEl.className = "font-bold " + (currentDetail.result==='Win'?'text-green-600':(currentDetail.result==='Loss'?'text-red-600':'text-blue-600'));
+
+            // Mặc định hiện ảnh Entry
+            switchImg('entry');
+            document.getElementById('detailModal').classList.remove('hidden');
+        }
+
+        function switchImg(type) {
+            // Reset buttons
+            ['htf','ltf','entry'].forEach(t => {
+                const btn = document.getElementById('btn-img-'+t);
+                btn.classList.remove('bg-slate-800','text-white');
+                btn.classList.add('bg-white','text-slate-700');
+            });
+            // Active button
+            const activeBtn = document.getElementById('btn-img-'+type);
+            activeBtn.classList.remove('bg-white','text-slate-700');
+            activeBtn.classList.add('bg-slate-800','text-white');
+
+            // Show Image
+            const imgEl = document.getElementById('modal-img');
+            const noImgEl = document.getElementById('modal-no-img');
+            const linkEl = document.getElementById('modal-zoom-link');
+            
+            let url = '';
+            if(type === 'htf') url = currentDetail.htf;
+            if(type === 'ltf') url = currentDetail.ltf;
+            if(type === 'entry') url = currentDetail.entryImg;
+
+            if(url && url.length > 5) {
+                imgEl.src = url;
+                imgEl.classList.remove('hidden');
+                noImgEl.classList.add('hidden');
+                linkEl.classList.remove('hidden');
+                linkEl.href = url;
+            } else {
+                imgEl.classList.add('hidden');
+                noImgEl.classList.remove('hidden');
+                linkEl.classList.add('hidden');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        // --- SUBMIT & STATS (Giữ nguyên logic cũ) ---
+        function submitTrade(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmit');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading...'; btn.disabled=true;
+            
+            const fd = new FormData(e.target);
+            const data = Object.fromEntries(fd.entries());
+            data.co_vol = document.getElementById('co_vol').checked;
+
+            fetch(API_URL, {method:"POST", mode:"no-cors", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)})
+            .then(()=>{
+                alert("✅ Thành công!"); e.target.reset(); reloadData();
+                document.getElementById('sel-result').value='Đang chạy'; updateColor(document.getElementById('sel-result'));
+            })
+            .catch(e=>alert("Lỗi: "+e))
+            .finally(()=>{ btn.innerHTML='LƯU NHẬT KÝ'; btn.disabled=false; });
+        }
+
+        function renderBlockStats() {
+            const container = document.getElementById('blocks-container');
+            if(!globalData.length) return;
+            const filter = document.querySelector('input[name="volFilter"]:checked').value;
+            let grouped = {};
+            globalData.forEach(d => {
+                let pass = true;
+                if(filter==='Có' && d.hasVol!=='Có') pass=false;
+                if(filter==='Không' && d.hasVol==='Có') pass=false;
+                if(pass) { let k=d.pattern||"Khác"; if(!grouped[k]) grouped[k]=[]; grouped[k].push(d); }
+            });
+            let keys = Object.keys(grouped).sort((a,b)=>grouped[b].length-grouped[a].length);
+            let html = '';
+            keys.forEach(k => {
+                let list = grouped[k];
+                let win = list.filter(x=>x.result==='Win').length;
+                let loss = list.filter(x=>x.result==='Loss').length;
+                let wr = (win+loss)>0 ? Math.round(win/(win+loss)*100):0;
+                let rSum = list.reduce((a,b)=> a + (b.result==='Win'?parseFloat(b.rr||0): (b.result==='Loss'?-1:0)), 0);
+                
+                html += `<div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden h-fit">
+                    <div class="p-3 bg-slate-50 border-b flex justify-between items-center"><span class="font-bold text-sm text-slate-700 truncate w-1/2">${k}</span><div class="text-[10px] font-bold space-x-1"><span class="${wr>=50?'text-green-600 bg-green-50':'text-red-500 bg-red-50'} px-2 py-0.5 rounded border border-slate-100">${wr}%</span><span class="${rSum>=0?'text-green-600 bg-green-50':'text-red-500 bg-red-50'} px-2 py-0.5 rounded border border-slate-100">${rSum>0?'+':''}${rSum.toFixed(1)}R</span></div></div><div class="p-3 space-y-3">`;
+                
+                for(let i=0;i<list.length;i+=10) {
+                    let chunk = list.slice(i,i+10);
+                    let gridHTML='', cR=0;
+                    chunk.forEach(t=>{
+                         let cls='bg-be', txt='B';
+                         if(t.result==='Win'){cls='bg-win';txt='W';cR+=parseFloat(t.rr||0);}
+                         else if(t.result==='Loss'){cls='bg-loss';txt='L';cR-=1;}
+                         else if(t.result==='Đang chạy'){cls='bg-run';txt='R';}
+                         gridHTML+=`<div class="mini-box ${cls}" title="${t.time}">${txt}</div>`;
+                    });
+                    for(let x=chunk.length;x<10;x++) gridHTML+=`<div class="mini-box bg-empty"></div>`;
+                    html+=`<div class="border border-slate-100 rounded p-2 relative"><div class="absolute left-0 top-0 bottom-0 w-1 ${cR>=0?'bg-green-500':'bg-red-500'}"></div><div class="flex justify-between text-[10px] font-bold text-slate-400 mb-1 pl-2"><span>Block ${Math.floor(i/10)+1}</span><span class="${cR>=0?'text-green-600':'text-red-500'}">${cR>0?'+':''}${cR.toFixed(1)}R</span></div><div class="mini-grid pl-2">${gridHTML}</div></div>`;
+                }
+                html+=`</div></div>`;
+            });
+            container.innerHTML = html || '<div class="text-center text-slate-400 py-10 w-full col-span-2">Không có dữ liệu</div>';
+        }
+
+        function updateColor(s) { s.className = "w-full p-3 border rounded-lg text-sm font-bold outline-none " + (s.value==='Win'?'text-green-600 bg-green-50':(s.value==='Loss'?'text-red-600 bg-red-50':(s.value==='BE'?'text-slate-500 bg-slate-100':'text-blue-600 bg-blue-50'))); }
+    </script>
+</body>
+</html>
